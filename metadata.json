@@ -1,0 +1,6 @@
+{
+  "name": "FreshVision AI",
+  "description": "Intelligent food freshness detection, Grad-CAM visual explanation, expiry rate estimation, and nutritional analysis system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
