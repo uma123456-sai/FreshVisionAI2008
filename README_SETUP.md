@@ -35,9 +35,21 @@ Place your fine-tuned checkpoint at `weights/efficientnet_b0_freshvision.pth` (o
 - **Fruits Fresh and Rotten for Classification** (Kaggle) — Apples, Bananas, Oranges
 - **Fruit and Vegetable Image Recognition + Spoilage Datasets** (Roboflow / Kaggle) — Multi-class produce quality imagery
 
-## 4. Production Build
+## 4. Production Build (Node / Express)
 
 ```bash
 npm run build
 npm start
 ```
+
+## 5. Vercel Deployment
+
+This repository includes `vercel.json` and serverless API routes inside `api/` (`api/health.ts`, `api/inspect.ts`, `api/inspections/index.ts`, `api/inspections/[id].ts`, `api/reports/csv.ts`) so `/api/*` requests return valid JSON on Vercel instead of 404 pages.
+
+1. Push the repository to GitHub and import it into Vercel.
+2. Vercel auto-detects `vercel.json` (`vite build` → `dist/`, serverless functions in `api/`).
+3. In **Project Settings → Environment Variables**, add:
+   - `GEMINI_API_KEY` — required for live vision inspection, nutrition facts, and expiry estimates.
+   - `EFFICIENTNET_API_URL` *(optional)* — URL of a deployed `python_ml/app.py` FastAPI service running your fine-tuned EfficientNet-B0 PyTorch model.
+4. Redeploy after saving environment variables. Inspection history is automatically mirrored in browser `localStorage` so dashboards, charts, and PDF/CSV exports stay intact across serverless cold starts.
+

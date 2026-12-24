@@ -103,26 +103,26 @@ export function ReportsPage({ records, onNavigate, onSelectRecord }: ReportsPage
               {filteredForExport.length} matching row{filteredForExport.length === 1 ? '' : 's'}
             </span>
             <div className="flex items-center gap-2">
-              <a
-                href={`/api/reports/csv?status=${csvFilter}`}
-                download
-                className={`inline-flex items-center gap-2 rounded-xl border border-[#C8D6CC] bg-white px-4 py-2.5 text-sm font-semibold text-[#10231A] hover:bg-[#EFF5F1] transition-colors ${
-                  filteredForExport.length === 0 ? 'pointer-events-none opacity-40' : ''
-                }`}
-              >
-                <Download className="h-4 w-4" />
-                Download CSV
-              </a>
               <button
                 type="button"
                 disabled={filteredForExport.length === 0}
                 onClick={() =>
                   downloadCsvRecords(filteredForExport, `freshvision_${csvFilter}_records`)
                 }
-                className="text-xs font-medium text-[#15803D] hover:underline disabled:opacity-40 px-2"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#C8D6CC] bg-white px-4 py-2.5 text-sm font-semibold text-[#10231A] hover:bg-[#EFF5F1] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
-                Instant Export
+                <Download className="h-4 w-4" />
+                Download CSV
               </button>
+              <a
+                href={`/api/reports/csv?status=${csvFilter}`}
+                download
+                className={`text-xs font-medium text-[#15803D] hover:underline px-2 ${
+                  filteredForExport.length === 0 ? 'pointer-events-none opacity-40' : ''
+                }`}
+              >
+                Server CSV
+              </a>
             </div>
           </div>
         </div>

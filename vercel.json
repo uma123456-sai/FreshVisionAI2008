@@ -1,0 +1,28 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "vite build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/inspect.ts": {
+      "maxDuration": 60,
+      "memory": 1024
+    },
+    "api/health.ts": {
+      "maxDuration": 15
+    },
+    "api/inspections/index.ts": {
+      "maxDuration": 15
+    },
+    "api/inspections/[id].ts": {
+      "maxDuration": 15
+    },
+    "api/reports/csv.ts": {
+      "maxDuration": 15
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/((?!api/|src/assets/|assets/).*)", "destination": "/index.html" }
+  ]
+}

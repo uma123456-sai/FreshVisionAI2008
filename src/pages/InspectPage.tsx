@@ -21,6 +21,7 @@ import {
   type PreparedImagePayload,
 } from '../utils/imageUtils';
 import { downloadCsvRecords, downloadSingleInspectionPdf } from '../utils/pdfReport';
+import { safeFetchJson } from '../utils/apiClient';
 import type { InspectionRecord, SystemStatus } from '../types/inspection';
 
 interface InspectPageProps {
@@ -46,6 +47,7 @@ export function InspectPage({
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeRecord, setActiveRecord] = useState<InspectionRecord | null>(null);
+  const [analysisStage, setAnalysisStage] = useState('Preparing image…');
 
   useEffect(() => {
     if (autoOpenPicker && fileInputRef.current) {
@@ -95,22 +97,50 @@ export function InspectPage({
 
     setErrorMsg(null);
     setIsAnalyzing(true);
+    setAnalysisStage('Sending image to inspection engine…');
+
+    const stageTimer1 = window.setTimeout(
+      () => setAnalysisStage('Classifying produce type & freshness…'),
+      1400
+    );
+    const stageTimer2 = window.setTimeout(
+      () => setAnalysisStage('Computing Grad-CAM regions, expiry rate & nutrition…'),
+      3400
+    );
+
     try {
-      const res = await fetch('/api/inspect', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || `Inspection failed with status ${res.status}.`);
+      // Send only base64Data once (server reconstructs imageDataUrl) to keep payload compact for Vercel.
+      const data = await safeFetchJson<{ record?: InspectionRecord; error?: string }>(
+        '/api/inspect',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageName: payload.imageName,
+            mimeType: payload.mimeType,
+            base64Data: payload.base64Data,
+          }),
+          timeoutMs: 55000,
+        }
+      );
+
+      if (!data.record) {
+        throw new Error(
+          data.error || 'The backend did not include a prediction record. Please try again.'
+        );
       }
-      const record: InspectionRecord = data.record;
-      setActiveRecord(record);
-      onInspectionSaved(record);
+
+      setActiveRecord(data.record);
+      onInspectionSaved(data.record);
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Analysis request failed.');
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Unable to complete analysis. Please try again.'
+      );
     } finally {
+      window.clearTimeout(stageTimer1);
+      window.clearTimeout(stageTimer2);
       setIsAnalyzing(false);
     }
   };
@@ -244,15 +274,13 @@ export function InspectPage({
                     className="aspect-[4/3] w-full object-cover"
                   />
                   {isAnalyzing && (
-                    <div className="absolute inset-0 bg-[#10231A]/45 backdrop-blur-[1px] flex flex-col items-center justify-center text-white">
+                    <div className="absolute inset-0 bg-[#10231A]/50 backdrop-blur-[1px] flex flex-col items-center justify-center text-white px-4 text-center">
                       <div className="absolute inset-x-0 top-0 h-1 bg-[#4ADE80] shadow-[0_0_18px_#4ADE80] animate-scan" />
                       <Loader2 className="h-8 w-8 animate-spin mb-3" />
                       <div className="font-display text-base font-semibold">
                         Analyzing produce freshness…
                       </div>
-                      <p className="mt-1 text-xs text-white/85">
-                        Detecting visual cues, Grad-CAM regions, expiry rate &amp; nutrition
-                      </p>
+                      <p className="mt-1 text-xs text-white/90">{analysisStage}</p>
                     </div>
                   )}
                 </div>
@@ -289,12 +317,23 @@ export function InspectPage({
             )}
 
             {errorMsg && (
-              <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[#DC2626]/25 bg-[#FEF2F2] p-4 text-sm text-[#991B1B]">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
-                <div>
-                  <div className="font-semibold">Inspection Notice</div>
-                  <p className="mt-0.5 leading-relaxed">{errorMsg}</p>
+              <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between rounded-2xl border border-[#DC2626]/25 bg-[#FEF2F2] p-4 text-sm text-[#991B1B]">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+                  <div>
+                    <div className="font-semibold">Inspection Could Not Complete</div>
+                    <p className="mt-0.5 leading-relaxed">{errorMsg}</p>
+                  </div>
                 </div>
+                {selectedPayload && !isAnalyzing && (
+                  <button
+                    type="button"
+                    onClick={() => runInspection()}
+                    className="shrink-0 rounded-lg border border-[#DC2626]/30 bg-white px-3 py-1.5 text-xs font-semibold text-[#991B1B] hover:bg-[#FEE2E2] transition-colors self-start"
+                  >
+                    Try Again
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -369,6 +408,8 @@ export function InspectPage({
                     )}
                     <span aria-hidden="true">·</span>
                     <span>{formatDateTime(activeRecord.inspectedAt)}</span>
+                    <span aria-hidden="true">·</span>
+                    <span>{activeRecord.modelEngine}</span>
                   </div>
 
                   <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

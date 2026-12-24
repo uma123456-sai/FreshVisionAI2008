@@ -5,12 +5,16 @@ export interface PreparedImagePayload {
   imageDataUrl: string;
 }
 
-const MAX_DIMENSION = 960;
+const MAX_DIMENSION = 860;
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const ALLOWED_EXT_REGEX = /\.(jpe?g|png|webp)$/i;
 
 export async function prepareFileForInspection(file: File): Promise<PreparedImagePayload> {
-  const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-  if (!allowed.includes(file.type)) {
+  const hasAllowedMime = file.type && ALLOWED_MIME_TYPES.includes(file.type.toLowerCase());
+  const hasAllowedExt = ALLOWED_EXT_REGEX.test(file.name || '');
+
+  if (!hasAllowedMime && !hasAllowedExt) {
     throw new Error('Unsupported file format. Please upload a JPG, JPEG, PNG, or WebP image.');
   }
   if (file.size > MAX_UPLOAD_BYTES) {
@@ -24,7 +28,7 @@ export async function prepareFileForInspection(file: File): Promise<PreparedImag
     reader.readAsDataURL(file);
   });
 
-  const optimizedUrl = await resizeImageDataUrl(rawDataUrl, MAX_DIMENSION, 0.86);
+  const optimizedUrl = await resizeImageDataUrl(rawDataUrl, MAX_DIMENSION, 0.82);
   const base64Data = optimizedUrl.split(',')[1] || '';
 
   return {
@@ -51,7 +55,7 @@ export async function prepareSampleUrlForInspection(
     reader.readAsDataURL(blob);
   });
 
-  const optimizedUrl = await resizeImageDataUrl(rawDataUrl, MAX_DIMENSION, 0.88);
+  const optimizedUrl = await resizeImageDataUrl(rawDataUrl, MAX_DIMENSION, 0.82);
   const base64Data = optimizedUrl.split(',')[1] || '';
 
   return {

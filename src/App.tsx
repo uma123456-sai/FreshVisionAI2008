@@ -19,7 +19,44 @@ import { HistoryPage } from './pages/HistoryPage';
 import { AnalyticsPage } from './pages/AnalyticsPage';
 import { ReportsPage } from './pages/ReportsPage';
 import { AboutPage } from './pages/AboutPage';
+import { safeFetchJson } from './utils/apiClient';
 import type { InspectionRecord, PageId, SystemStatus } from './types/inspection';
+
+const STORAGE_KEY = 'freshvision_inspection_history_v1';
+
+function readLocalRecords(): InspectionRecord[] {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalRecords(records: InspectionRecord[]) {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records.slice(0, 100)));
+  } catch {
+    // Ignore storage quota errors gracefully
+  }
+}
+
+function mergeRecords(
+  primary: InspectionRecord[],
+  secondary: InspectionRecord[]
+): InspectionRecord[] {
+  const map = new Map<string, InspectionRecord>();
+  for (const r of [...primary, ...secondary]) {
+    if (r && r.id && !map.has(r.id)) {
+      map.set(r.id, r);
+    }
+  }
+  return Array.from(map.values()).sort(
+    (a, b) => new Date(b.inspectedAt).getTime() - new Date(a.inspectedAt).getTime()
+  );
+}
 
 interface NavItem {
   id: PageId;
@@ -47,21 +84,34 @@ export default function App() {
   const [autoOpenPicker, setAutoOpenPicker] = useState(false);
 
   const loadData = useCallback(async () => {
-    try {
-      const [statusRes, recordsRes] = await Promise.all([
-        fetch('/api/health'),
-        fetch('/api/inspections'),
-      ]);
-      if (statusRes.ok) {
-        const statusData = await statusRes.json();
-        setSystemStatus(statusData);
-      }
-      if (recordsRes.ok) {
-        const recData = await recordsRes.json();
-        setRecords(Array.isArray(recData.records) ? recData.records : []);
-      }
-    } catch (err) {
-      console.error('Failed to sync initial data:', err);
+    const localRecords = readLocalRecords();
+    if (localRecords.length > 0) {
+      setRecords(localRecords);
+    }
+
+    const [statusResult, recordsResult] = await Promise.allSettled([
+      safeFetchJson<SystemStatus>('/api/health', { timeoutMs: 12000 }),
+      safeFetchJson<{ records?: InspectionRecord[] }>('/api/inspections', { timeoutMs: 12000 }),
+    ]);
+
+    if (statusResult.status === 'fulfilled') {
+      setSystemStatus(statusResult.value);
+    } else {
+      setSystemStatus({
+        aiConfigured: false,
+        engineLabel: 'Backend API unreachable',
+        referenceModel: 'EfficientNet-B0 PyTorch Reference',
+        totalRecords: localRecords.length,
+      });
+    }
+
+    if (recordsResult.status === 'fulfilled') {
+      const serverRecords = Array.isArray(recordsResult.value.records)
+        ? recordsResult.value.records
+        : [];
+      const merged = mergeRecords(serverRecords, localRecords);
+      setRecords(merged);
+      writeLocalRecords(merged);
     }
   }, []);
 
@@ -86,24 +136,41 @@ export default function App() {
   };
 
   const handleInspectionSaved = (record: InspectionRecord) => {
-    setRecords((prev) => [record, ...prev.filter((r) => r.id !== record.id)]);
+    setRecords((prev) => {
+      const next = [record, ...prev.filter((r) => r.id !== record.id)];
+      writeLocalRecords(next);
+      return next;
+    });
   };
 
   const handleDeleteRecord = async (id: string) => {
-    const res = await fetch(`/api/inspections/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
+    setRecords((prev) => {
+      const next = prev.filter((r) => r.id !== id);
+      writeLocalRecords(next);
+      return next;
     });
-    if (res.ok) {
-      setRecords((prev) => prev.filter((r) => r.id !== id));
-      if (selectedRecord?.id === id) setSelectedRecord(null);
+    if (selectedRecord?.id === id) setSelectedRecord(null);
+    try {
+      await safeFetchJson(`/api/inspections/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        timeoutMs: 10000,
+      });
+    } catch {
+      // Already removed locally even if serverless storage is ephemeral
     }
   };
 
   const handleClearAll = async () => {
-    const res = await fetch('/api/inspections', { method: 'DELETE' });
-    if (res.ok) {
-      setRecords([]);
-      setSelectedRecord(null);
+    setRecords([]);
+    writeLocalRecords([]);
+    setSelectedRecord(null);
+    try {
+      await safeFetchJson('/api/inspections', {
+        method: 'DELETE',
+        timeoutMs: 10000,
+      });
+    } catch {
+      // Already cleared locally
     }
   };
 
